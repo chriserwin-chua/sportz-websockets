@@ -1,22 +1,73 @@
-import express from 'express';
-import type { Request, Response } from 'express';
+import { eq } from 'drizzle-orm';
+import { db, pool } from './db';
+import { matches } from './db/schema';
 
-const app = express();
-const PORT = 8000;
+async function main() {
+  try {
+    console.log('🏟️  Sports Application: Database Demo Initiated...');
 
-// JSON Middleware
-app.use(express.json());
+    // CREATE: Insert a new match
+    const startTime = new Date();
+    const [newMatch] = await db
+      .insert(matches)
+      .values({
+        sport: 'Football',
+        homeTeam: 'Team A',
+        awayTeam: 'Team B',
+        status: 'scheduled',
+        startTime: startTime,
+        homeScore: 0,
+        awayScore: 0,
+      })
+      .returning();
 
-// Root GET Route
-app.get('/', (req: Request, res: Response) => {
-  res.json({
-    message: "Welcome to the Sportz Express Server!",
-    status: "online",
-    timestamp: new Date().toISOString()
-  });
-});
+    if (!newMatch) {
+      throw new Error('Failed to schedule match');
+    }
+    
+    console.log('✅ CREATE: New match scheduled:', {
+      id: newMatch.id,
+      fixture: `${newMatch.homeTeam} vs ${newMatch.awayTeam}`,
+      status: newMatch.status,
+    });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`🚀 Server is running at http://localhost:${PORT}`);
-});
+    // READ: Fetch match details
+    const foundMatch = await db.select().from(matches).where(eq(matches.id, newMatch.id));
+    console.log('✅ READ: Match details fetched:', foundMatch[0]);
+
+    // UPDATE: Update score (Live Event)
+    const [liveMatch] = await db
+      .update(matches)
+      .set({ 
+        status: 'live',
+        homeScore: 1,
+      })
+      .where(eq(matches.id, newMatch.id))
+      .returning();
+    
+    if (!liveMatch) {
+      throw new Error('Failed to update match status');
+    }
+    
+    console.log('✅ UPDATE: Match is now LIVE. Score update:', {
+      fixture: `${liveMatch.homeTeam} ${liveMatch.homeScore} - ${liveMatch.awayScore} ${liveMatch.awayTeam}`,
+      status: liveMatch.status,
+    });
+
+    // DELETE: Cleanup demo match
+    await db.delete(matches).where(eq(matches.id, newMatch.id));
+    console.log('✅ DELETE: Demo match removed from rotation.');
+
+    console.log('\n✨ Database operations completed successfully.');
+  } catch (error) {
+    console.error('❌ Database Operation Error:', error);
+    process.exit(1);
+  } finally {
+    if (pool) {
+      await pool.end();
+      console.log('🏁 Connection pool closed.');
+    }
+  }
+}
+
+main();
