@@ -66,3 +66,26 @@ export const updateScoreSchema = z.object({
   homeScore: z.coerce.number().int().nonnegative(),
   awayScore: z.coerce.number().int().nonnegative(),
 });
+
+/**
+ * Validates the body for creating a match commentary entry.
+ */
+export const createCommentarySchema = z.object({
+  minute: z.coerce.number().int().nonnegative().optional(),
+  sequence: z.coerce.number().int().positive(),
+  period: z.string().min(1, 'Period is required'),
+  eventType: z.string().min(1, 'Event type is required'),
+  actor: z.string().optional(),
+  team: z.string().optional(),
+  message: z.string().min(1, 'Message is required'),
+  metadata: z.record(z.string(), z.any()).optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+/**
+ * Validates query parameters for listing commentary.
+ * - limit: Optional coerced positive integer, max 500.
+ */
+export const listCommentaryQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(500).optional(),
+});
